@@ -76,7 +76,7 @@ h2 span, h1 span { color: var(--gris-titre); }
 }
 @keyframes eb-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 
-/* Bandeau Black Friday (promo abonnement) — en haut, cliquable */
+/* Bandeau promo abonnement — en haut, cliquable */
 .bf-bar {
   min-height: 34px; background: var(--noir-annonce); color: var(--blanc);
   display: flex; align-items: center; justify-content: center; gap: 9px;
