@@ -55,8 +55,9 @@
   .ab-formules h2 { font-family: var(--titre); font-weight: 400; font-size: 26px; letter-spacing: -.01em; margin: 0 0 16px; }
   .ab-card { border: 1px solid var(--filet); border-radius: 16px; padding: 20px; margin-bottom: 14px; }
   .ab-card.feature { border-color: var(--ardoise); border-width: 1.5px; }
-  .ab-card .top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .ab-card .ab-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
   .ab-card .nom { font-weight: 600; font-size: 18px; letter-spacing: -.01em; }
+  .ab-card .desc { color: var(--gris-label); font-size: 13.5px; line-height: 1.5; margin: 6px 0 0; }
   .ab-card .tag { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--ardoise); background: var(--brume); border-radius: 9999px; padding: 4px 10px; }
   .ab-card .prix { margin: 8px 0 4px; }
   .ab-card .prix strong { font-size: 30px; font-weight: 600; letter-spacing: -.02em; }
@@ -142,28 +143,31 @@
     <h2>Choisissez votre formule</h2>
 
     <div class="ab-card">
-      <div class="top">
+      <div class="ab-top">
         <div class="nom">Cil à cil</div>
       </div>
+      <p class="desc">Un cil posé sur chaque cil, pour un regard naturel et bien défini.</p>
       <div class="prix"><strong>55 €</strong> <span>/ mois</span></div>
       <div class="bf">Soit 45 € le 1er mois avec le code NOEL10</div>
       <a class="btn btn-ardoise btn-lg" href="https://buy.stripe.com/28E00bdID6qk5hC1BY04800">Je m'abonne</a>
     </div>
 
     <div class="ab-card feature">
-      <div class="top">
+      <div class="ab-top">
         <div class="nom">Mixte</div>
         <div class="tag">Le plus choisi</div>
       </div>
+      <p class="desc">Le juste milieu entre le naturel du cil à cil et la densité du volume.</p>
       <div class="prix"><strong>65 €</strong> <span>/ mois</span></div>
       <div class="bf">Soit 55 € le 1er mois avec le code NOEL10</div>
       <a class="btn btn-ardoise btn-lg" href="https://buy.stripe.com/dRm4gr1ZVcOIdO86Wi04803">Je m'abonne</a>
     </div>
 
     <div class="ab-card">
-      <div class="top">
+      <div class="ab-top">
         <div class="nom">Volume russe</div>
       </div>
+      <p class="desc">Plusieurs cils fins par cil naturel, pour un regard dense et intense.</p>
       <div class="prix"><strong>80 €</strong> <span>/ mois</span></div>
       <div class="bf">Soit 70 € le 1er mois avec le code NOEL10</div>
       <a class="btn btn-ardoise btn-lg" href="https://buy.stripe.com/6oUeV57kf8ys7pK2G204804">Je m'abonne</a>
