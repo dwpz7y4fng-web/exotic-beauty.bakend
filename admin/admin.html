@@ -695,7 +695,7 @@ tr:last-child td{border-bottom:none;}
         : '';
       return `<tr>
         <td>${formatDate(b.slot_date)}</td>
-        <td>${b.slot_time.slice(0,5)}</td>
+        <td>${b.slot_time.slice(0,5)} – ${finRdv(b)}</td>
         <td>${escapeHtml(b.client_name)}</td>
         <td>${escapeHtml(b.client_phone)}</td>
         <td class="services-cell">${escapeHtml(labels)}${b.massage_zone ? `<br><span style="color:var(--brun); font-size:12px;">${zoneText(b)}</span>` : ''}</td>
@@ -1313,7 +1313,7 @@ tr:last-child td{border-bottom:none;}
   function apptChip(b){
     const labels = b.services.map(s => s.label).join(', ');
     return `<div class="cal-appt status-${b.status}" data-edit-cal="${b.id}">
-      <span class="t">${b.slot_time.slice(0,5)}</span> ${escapeHtml(b.client_name)}<br>${escapeHtml(labels)}${b.massage_zone ? ` <span title="parenthèse ${ZONE_LABEL[b.massage_zone]||''}">💆</span>` : ''}
+      <span class="t">${b.slot_time.slice(0,5)}–${finRdv(b)}</span> ${escapeHtml(b.client_name)}<br>${escapeHtml(labels)}${b.massage_zone ? ` <span title="parenthèse ${ZONE_LABEL[b.massage_zone]||''}">💆</span>` : ''}
     </div>`;
   }
 
@@ -1333,6 +1333,8 @@ tr:last-child td{border-bottom:none;}
     const mins = b.services.reduce((s,x) => s + (x.duration_minutes || 30), 0);
     return mins || 30;
   }
+  // Heure de fin d'un rendez-vous = début + durée totale des prestations (ex. "10:00").
+  function finRdv(b){ return minToHHMM(timeToMin(b.slot_time) + apptDuration(b)); }
 
   // Assigns side-by-side columns to overlapping appointments (like a standard day-view calendar).
   function layoutColumns(appts){
@@ -1489,7 +1491,7 @@ tr:last-child td{border-bottom:none;}
         const labels = b.services.map(sv => sv.label).join(', ');
         return `<div class="cal-timeline-appt compact status-${b.status}" data-edit-cal="${b.id}"
           style="top:${top}px; height:${height}px; left:calc(${left}% + 1px); width:calc(${width}% - 2px);">
-          <span class="c">${minToHHMM(s)} ${escapeHtml(b.client_name)}</span> <span class="s">${escapeHtml(labels)}</span>
+          <span class="c">${minToHHMM(s)}–${minToHHMM(e)} ${escapeHtml(b.client_name)}</span> <span class="s">${escapeHtml(labels)}</span>
         </div>`;
       }).join('');
 
