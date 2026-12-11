@@ -400,6 +400,53 @@ app.delete('/api/admin/blocked-slots/:id', requireAdmin, async (req, res) => {
   res.json({ ok: true });
 });
 
+// Fermer plusieurs jours (congés) OU une plage horaire d'un jour, en une seule fois.
+//   { dates: ["2026-12-24", ...], reason }                 -> journée entière pour chaque date
+//   { date: "2026-12-30", startTime, endTime, reason }     -> les créneaux couvrant la plage
+// Les créneaux déjà fermés sont ignorés sans erreur (on conflict do nothing).
+app.post('/api/admin/blocked-slots/bulk', requireAdmin, async (req, res) => {
+  const { dates, date, startTime, endTime, reason } = req.body;
+  const entries = []; // { date, time|null }
+  if (Array.isArray(dates) && dates.length) {
+    for (const d of dates) {
+      if (!ISO_DATE.test(d)) return res.status(400).json({ error: 'date invalide : ' + d });
+      entries.push({ date: d, time: null });
+    }
+  } else if (date && startTime && endTime) {
+    if (!ISO_DATE.test(date) || !HH_MM.test(startTime) || !HH_MM.test(endTime)) {
+      return res.status(400).json({ error: 'date ou heure invalide' });
+    }
+    const s = timeToMinutes(startTime), e = timeToMinutes(endTime);
+    if (e <= s) return res.status(400).json({ error: "l'heure de fin doit être après le début" });
+    // Un créneau fermé bloque BLOCKED_SLOT_MINUTES. On en pose un tous les SLOT_STEP_MINUTES,
+    // du début jusqu'à (fin − BLOCKED_SLOT_MINUTES), pour couvrir [début, fin) sans déborder.
+    const last = Math.max(s, e - BLOCKED_SLOT_MINUTES);
+    for (let t = s; t <= last; t += SLOT_STEP_MINUTES) entries.push({ date, time: minutesToTime(t) });
+  } else {
+    return res.status(400).json({ error: 'paramètres manquants' });
+  }
+  const created = [];
+  for (const en of entries) {
+    const { rows } = await pool.query(
+      `insert into blocked_slots (slot_date, slot_time, reason) values ($1, $2, $3)
+       on conflict do nothing returning id`,
+      [en.date, en.time, reason || null]
+    );
+    if (rows[0]) created.push(rows[0].id);
+  }
+  res.json({ created: created.length, ids: created });
+});
+
+// Rouvrir plusieurs jours/créneaux d'un coup (ex. toute une période de congés).
+app.post('/api/admin/blocked-slots/unblock', requireAdmin, async (req, res) => {
+  const { ids } = req.body;
+  if (!Array.isArray(ids) || !ids.length) return res.status(400).json({ error: 'aucun identifiant' });
+  const clean = ids.filter(id => /^[0-9a-f-]{36}$/i.test(id));
+  if (!clean.length) return res.status(400).json({ error: 'identifiants invalides' });
+  const { rowCount } = await pool.query('delete from blocked_slots where id = any($1)', [clean]);
+  res.json({ ok: true, removed: rowCount });
+});
+
 // Outil de diagnostic : envoie un WhatsApp de test vers n'importe quel numéro et renvoie la
 // réponse brute de Whapi. Avec ?bookingId=<uuid>, envoie la vraie confirmation de ce RDV
 // (pratique pour prévisualiser le message sans attendre une vraie réservation).

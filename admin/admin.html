@@ -147,6 +147,37 @@ tr:last-child td{border-bottom:none;}
 .blocked-row .reason{color:var(--gris); font-size:12px;}
 .blocked-empty{font-size:13px; color:var(--gris); padding:6px 0;}
 
+/* Sélecteur de mode dans le modal des fermetures */
+.block-modes{display:flex; gap:8px; margin-bottom:16px;}
+.block-modes button{flex:1; padding:10px 6px; border:1px solid var(--line); background:#fff; border-radius:8px; font-size:13px; cursor:pointer; color:var(--texte);}
+.block-modes button.active{background:var(--brun); color:#fff; border-color:var(--brun);}
+.block-hint{font-size:12px; color:var(--gris); margin-top:8px;}
+.block-warn{background:#F5E9E9; border:1px solid var(--err); color:var(--err); border-radius:8px; padding:10px 12px; font-size:13px; margin:10px 0;}
+.block-warn ul{margin:6px 0 0; padding-left:18px;}
+.blocked-group-head{font-size:13px; font-weight:600; color:var(--texte); margin:14px 0 2px;}
+
+/* Mini-calendrier de sélection multi-dates */
+.minical{border:1px solid var(--line); border-radius:10px; padding:10px; user-select:none;}
+.minical-head{display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;}
+.minical-head button{border:none; background:var(--creme); width:34px; height:34px; border-radius:8px; font-size:18px; cursor:pointer; color:var(--texte);}
+.minical-head .lbl{font-size:14px; font-weight:600; text-transform:capitalize;}
+.minical-grid{display:grid; grid-template-columns:repeat(7,1fr); gap:3px;}
+.minical-dow{text-align:center; font-size:11px; color:var(--gris); padding:2px 0;}
+.minical-day{text-align:center; padding:9px 0; border-radius:8px; font-size:14px; cursor:pointer; border:1px solid transparent;}
+.minical-day.out{color:var(--line-2); cursor:default;}
+.minical-day.sel{background:var(--brun); color:#fff; font-weight:600;}
+.minical-day.already{background:var(--creme); color:var(--err); text-decoration:line-through; cursor:default;}
+.minical-day:not(.out):not(.sel):not(.already):active{background:var(--creme);}
+
+/* Petit menu d'actions au clic sur le planning */
+.slot-action-list{display:flex; flex-direction:column; gap:8px; margin:6px 0;}
+.slot-action-list button{width:100%; text-align:left; padding:14px 16px; border:1px solid var(--line); background:#fff; border-radius:10px; font-size:15px; cursor:pointer; color:var(--texte);}
+.slot-action-list button.danger{color:var(--err); border-color:var(--err);}
+.slot-action-list button.primary{background:var(--brun); color:#fff; border-color:var(--brun);}
+
+/* Créneaux fermés sur la timeline : hachures rouges légères, bien visibles */
+.cal-off-hours.closed-slot{background-image:repeating-linear-gradient(45deg, rgba(185,74,72,0.18), rgba(185,74,72,0.18) 6px, transparent 6px, transparent 12px); background-color:rgba(185,74,72,0.06); z-index:1; cursor:pointer;}
+
 .cal-closed-hatch{background-image:repeating-linear-gradient(45deg, var(--line-2), var(--line-2) 6px, var(--creme) 6px, var(--creme) 12px);}
 .cal-month-cell.day-closed{position:relative;}
 .cal-month-cell.day-closed .num{color:var(--err);}
@@ -571,32 +602,73 @@ tr:last-child td{border-bottom:none;}
 </div>
 
 <div class="modal-backdrop" id="blockedModalBackdrop" hidden>
-  <div class="modal" style="max-width:560px;">
+  <div class="modal" style="max-width:580px;">
     <h2>Jours et créneaux fermés</h2>
-    <form id="blockedForm">
+
+    <div class="block-modes" id="blockModes">
+      <button type="button" class="active" data-mode="one">Une date</button>
+      <button type="button" data-mode="period">Période</button>
+      <button type="button" data-mode="multi">Plusieurs dates</button>
+    </div>
+
+    <!-- Mode : une seule date (+ créneau ou plage horaire) -->
+    <div class="block-pane" data-pane="one">
       <div class="form-cols">
         <div class="form-row">
           <label for="blockDate">Date</label>
-          <input type="date" id="blockDate" required>
+          <input type="date" id="blockDate">
         </div>
         <div class="form-row">
           <label for="blockTime">Créneau</label>
           <select id="blockTime">
             <option value="">Toute la journée</option>
+            <option value="range">Une plage horaire…</option>
           </select>
         </div>
       </div>
-      <div class="form-row">
-        <label for="blockReason">Raison (optionnel)</label>
-        <input type="text" id="blockReason" placeholder="Congés, rendez-vous perso…">
+      <div class="form-cols" id="blockRangeRow" hidden>
+        <div class="form-row"><label for="blockStart">De</label><select id="blockStart"></select></div>
+        <div class="form-row"><label for="blockEnd">à</label><select id="blockEnd"></select></div>
       </div>
-      <div class="modal-msg" id="blockedMsg"></div>
-      <div class="modal-actions" style="margin-top:0;">
-        <button type="button" class="btn btn-outline" id="blockedModalClose">Fermer</button>
-        <button type="submit" class="btn btn-dark">Bloquer</button>
+    </div>
+
+    <!-- Mode : période (du … au …) -->
+    <div class="block-pane" data-pane="period" hidden>
+      <div class="form-cols">
+        <div class="form-row"><label for="blockFrom">Du</label><input type="date" id="blockFrom"></div>
+        <div class="form-row"><label for="blockTo">au</label><input type="date" id="blockTo"></div>
       </div>
-    </form>
+      <div class="block-hint">Tous les jours de la période seront fermés (journée entière).</div>
+    </div>
+
+    <!-- Mode : plusieurs dates non consécutives (mini-calendrier) -->
+    <div class="block-pane" data-pane="multi" hidden>
+      <div class="minical" id="miniCal"></div>
+      <div class="block-hint" id="miniCalCount">Cliquez sur les jours à fermer (journée entière).</div>
+    </div>
+
+    <div class="form-row" style="margin-top:14px;">
+      <label for="blockReason">Raison (optionnel)</label>
+      <input type="text" id="blockReason" placeholder="Congés, rendez-vous perso…">
+    </div>
+    <div class="modal-msg" id="blockedMsg"></div>
+    <div class="modal-actions" style="margin-top:0;">
+      <button type="button" class="btn btn-outline" id="blockedModalClose">Fermer</button>
+      <button type="button" class="btn btn-dark" id="blockSubmit">Fermer ces dates</button>
+    </div>
     <div id="blockedList" style="margin-top:24px;"></div>
+  </div>
+</div>
+
+<!-- Petit menu d'actions au clic sur le planning -->
+<div class="modal-backdrop" id="slotActionBackdrop" hidden>
+  <div class="modal" style="max-width:420px;">
+    <h2 id="slotActionTitle" style="font-size:18px;">Actions</h2>
+    <div class="modal-msg" id="slotActionMsg"></div>
+    <div class="slot-action-list" id="slotActionList"></div>
+    <div class="modal-actions" style="margin-top:8px;">
+      <button type="button" class="btn btn-outline" id="slotActionClose">Annuler</button>
+    </div>
   </div>
 </div>
 
@@ -1398,7 +1470,7 @@ tr:last-child td{border-bottom:none;}
     const closedTimes = dayClosed ? [] : blockedTimesOnDate(iso);
     for(const t of closedTimes){
       const start = timeToMin(t);
-      offHoursBlocks.push(`<div class="cal-off-hours" style="top:${yPos(start, rangeStart)}px; height:${60 * PX_PER_MIN}px;"></div>`);
+      offHoursBlocks.push(`<div class="cal-off-hours closed-slot" data-closed-slot="${t}" data-iso="${iso}" title="Créneau fermé — cliquer pour rouvrir" style="top:${yPos(start, rangeStart)}px; height:${60 * PX_PER_MIN}px;"></div>`);
     }
 
     const positioned = layoutColumns(appts);
@@ -1419,7 +1491,9 @@ tr:last-child td{border-bottom:none;}
       ? `<div class="cal-day-closed-banner">Ce jour est fermé${blockedSlots.find(b => b.slot_date === iso && b.slot_time === null && b.reason) ? ' — ' + escapeHtml(blockedSlots.find(b => b.slot_date === iso && b.slot_time === null).reason) : ''}.</div>`
       : '';
 
+    const dayToggle = `<div style="margin-bottom:12px;"><button type="button" class="btn btn-outline" data-day-action="${iso}" style="width:100%;">${dayClosed ? '✅ Rouvrir toute la journée' : '🚫 Fermer toute la journée'}</button></div>`;
     body.innerHTML = `
+      ${dayToggle}
       ${closedBanner}
       <div class="cal-timeline" style="height:${totalHeight}px;">
         <div class="cal-timeline-hours" style="height:${totalHeight}px;">${hourLabels.join('')}</div>
@@ -1571,6 +1645,10 @@ tr:last-child td{border-bottom:none;}
   document.getElementById('calBody').addEventListener('click', (e) => {
     const appt = e.target.closest('[data-edit-cal]');
     if(appt){ openModal(bookings.find(b => b.id === appt.dataset.editCal)); return; }
+    const dayBtn = e.target.closest('[data-day-action]');
+    if(dayBtn){ dayActionMenu(dayBtn.dataset.dayAction); return; }
+    const closedSlot = e.target.closest('[data-closed-slot]');
+    if(closedSlot){ slotActionMenu(closedSlot.dataset.iso, closedSlot.dataset.closedSlot); return; }
     const grid = e.target.closest('[data-grid-add]');
     if(grid){
       const iso = grid.dataset.iso;
@@ -1578,7 +1656,7 @@ tr:last-child td{border-bottom:none;}
       const y = e.clientY - grid.getBoundingClientRect().top;
       let min = Math.round(((y - LABEL_PAD) / PX_PER_MIN + gRangeStart) / 30) * 30; // arrondi au 1/2 h
       if(min < gRangeStart) min = gRangeStart;
-      openModal(null, { date: iso, time: minToHHMM(min) });
+      slotActionMenu(iso, minToHHMM(min));
       return;
     }
     const cell = e.target.closest('.cal-month-cell');
@@ -1589,82 +1667,290 @@ tr:last-child td{border-bottom:none;}
   });
 
   // ---- Jours et créneaux fermés ----
-  document.getElementById('blockTime').innerHTML += OPEN_HOURS.map(h => `<option value="${h}">${h}</option>`).join('');
+  // Remplir les sélecteurs de plage horaire (mode « Une plage horaire… »).
+  (function(){
+    const opts = OPEN_HOURS.map(h => `<option value="${h}">${h}</option>`).join('');
+    document.getElementById('blockStart').innerHTML = opts;
+    document.getElementById('blockEnd').innerHTML = opts;
+    document.getElementById('blockEnd').value = OPEN_HOURS[OPEN_HOURS.length - 1];
+  })();
+
+  // Recharge les fermetures depuis le serveur puis rafraîchit liste + planning.
+  async function reloadBlocked(){
+    const r = await fetch('/api/admin/blocked-slots');
+    blockedSlots = (await r.json()).map(b => ({ ...b, slot_date: b.slot_date.slice(0, 10) }));
+    renderBlockedList();
+    renderCalendar();
+  }
+
+  // Rendez-vous (confirmés/payés) touchés par une fermeture — pour avertir sans jamais les supprimer.
+  // Journée entière si fromMin omis ; sinon uniquement ceux qui chevauchent [fromMin, toMin).
+  function apptsImpacted(iso, fromMin, toMin){
+    return bookingsOnDate(iso).filter(b => {
+      if(fromMin == null) return true;
+      const s = timeToMin(b.slot_time), e = s + apptDuration(b);
+      return s < toMin && fromMin < e;
+    });
+  }
+  function warnHtml(list){
+    if(!list.length) return '';
+    const items = list.map(b => `<li>${b.slot_time.slice(0,5)} — ${escapeHtml(b.client_name)} (${escapeHtml(b.services.map(s=>s.label).join(', '))})</li>`).join('');
+    return `<div class="block-warn"><strong>${list.length} rendez-vous sur cette fermeture.</strong> Il(s) ne sera/seront PAS annulé(s) — seules les nouvelles réservations sont bloquées.<ul>${items}</ul></div>`;
+  }
+  function confirmImpacted(list, quoi){
+    if(!list.length) return true;
+    return confirm(list.length + ' rendez-vous sur ' + quoi + '. Ils ne seront PAS annulés. Fermer quand même ?');
+  }
+
+  function nextDay(iso){ return toIso(addDays(new Date(iso + 'T00:00:00'), 1)); }
+  function datesBetween(from, to){
+    const out = []; let d = new Date(from + 'T00:00:00'); const end = new Date(to + 'T00:00:00');
+    while(d <= end){ out.push(toIso(d)); d = addDays(d, 1); }
+    return out;
+  }
+  async function postBlock(payload){
+    return fetch('/api/admin/blocked-slots/bulk', {
+      method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload)
+    });
+  }
+  async function unblockIds(ids){
+    return fetch('/api/admin/blocked-slots/unblock', {
+      method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ ids })
+    });
+  }
+
+  // Regroupe les fermetures : jours consécutifs -> période ; créneaux qui se suivent -> plage horaire.
+  function groupBlocked(){
+    const today = toIso(new Date());
+    const items = blockedSlots.filter(b => b.slot_date >= today);
+    const fullDays = items.filter(b => !b.slot_time).sort((a,b) => a.slot_date.localeCompare(b.slot_date));
+    const timed = items.filter(b => b.slot_time);
+    const groups = [];
+    let i = 0;
+    while(i < fullDays.length){
+      let j = i;
+      while(j+1 < fullDays.length && nextDay(fullDays[j].slot_date) === fullDays[j+1].slot_date) j++;
+      const slice = fullDays.slice(i, j+1);
+      groups.push({ kind:'period', from:slice[0].slot_date, to:slice[slice.length-1].slot_date, ids:slice.map(x=>x.id), reason:slice[0].reason });
+      i = j+1;
+    }
+    const byDate = {};
+    timed.forEach(b => { (byDate[b.slot_date] = byDate[b.slot_date] || []).push(b); });
+    Object.keys(byDate).sort().forEach(date => {
+      const slots = byDate[date].sort((a,b) => a.slot_time.localeCompare(b.slot_time));
+      let k = 0;
+      while(k < slots.length){
+        let m = k;
+        while(m+1 < slots.length && timeToMin(slots[m+1].slot_time.slice(0,5)) - timeToMin(slots[m].slot_time.slice(0,5)) === 30) m++;
+        const slice = slots.slice(k, m+1);
+        const startMin = timeToMin(slice[0].slot_time.slice(0,5));
+        const endMin = timeToMin(slice[slice.length-1].slot_time.slice(0,5)) + 60;
+        groups.push({ kind:'range', date, from:minToHHMM(startMin), to:minToHHMM(endMin), ids:slice.map(x=>x.id), reason:slice[0].reason });
+        k = m+1;
+      }
+    });
+    return groups;
+  }
 
   function renderBlockedList(){
     const list = document.getElementById('blockedList');
-    const upcoming = blockedSlots
-      .filter(b => b.slot_date >= toIso(new Date()))
-      .sort((a,b) => a.slot_date === b.slot_date ? (a.slot_time || '').localeCompare(b.slot_time || '') : a.slot_date.localeCompare(b.slot_date));
-    if(upcoming.length === 0){
-      list.innerHTML = '<div class="blocked-empty">Aucun jour ou créneau fermé à venir.</div>';
-      return;
-    }
-    list.innerHTML = upcoming.map(b => `
-      <div class="blocked-row">
-        <div class="info">
-          ${formatDate(b.slot_date)}${b.slot_time ? ' · ' + b.slot_time.slice(0,5) : ' · Toute la journée'}
-          ${b.reason ? `<span class="reason"> — ${escapeHtml(b.reason)}</span>` : ''}
-        </div>
-        <button type="button" class="btn-danger-text" data-unblock="${b.id}">Débloquer</button>
-      </div>
-    `).join('');
+    const groups = groupBlocked();
+    if(!groups.length){ list.innerHTML = '<div class="blocked-empty">Aucun jour ou créneau fermé à venir.</div>'; return; }
+    list.innerHTML = '<div class="blocked-group-head">Fermetures à venir</div>' + groups.map(g => {
+      let label;
+      if(g.kind === 'period') label = (g.from === g.to) ? formatDate(g.from) + ' · Toute la journée' : 'Du ' + formatDate(g.from) + ' au ' + formatDate(g.to);
+      else label = formatDate(g.date) + ' · ' + g.from + '–' + g.to;
+      return `<div class="blocked-row">
+          <div class="info">${label}${g.reason ? `<span class="reason"> — ${escapeHtml(g.reason)}</span>` : ''}</div>
+          <button type="button" class="btn-danger-text" data-unblock-ids="${g.ids.join(',')}">Rouvrir</button>
+        </div>`;
+    }).join('');
   }
 
-  function openBlockedModal(){
-    document.getElementById('blockedMsg').textContent = '';
-    document.getElementById('blockedForm').reset();
+  // --- Modes du modal + mini-calendrier ---
+  let blockMode = 'one';
+  let miniSel = new Set();
+  let miniMonth = new Date(); miniMonth.setDate(1);
+
+  function setBlockMode(mode){
+    blockMode = mode;
+    document.querySelectorAll('#blockModes button').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+    document.querySelectorAll('.block-pane').forEach(p => p.hidden = p.dataset.pane !== mode);
+    document.getElementById('blockSubmit').textContent = (mode === 'one') ? 'Fermer' : 'Fermer ces dates';
+    if(mode === 'multi') renderMiniCal();
+  }
+  document.getElementById('blockModes').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-mode]'); if(b) setBlockMode(b.dataset.mode);
+  });
+  document.getElementById('blockTime').addEventListener('change', (e) => {
+    document.getElementById('blockRangeRow').hidden = (e.target.value !== 'range');
+  });
+
+  function renderMiniCal(){
+    const el = document.getElementById('miniCal');
+    const y = miniMonth.getFullYear(), mo = miniMonth.getMonth();
+    const startGrid = startOfWeek(new Date(y, mo, 1));
+    const todayIso = toIso(new Date());
+    let cells = '';
+    for(let i=0;i<42;i++){
+      const d = addDays(startGrid, i), iso = toIso(d);
+      const out = d.getMonth() !== mo, past = iso < todayIso, already = isDayBlocked(iso), sel = miniSel.has(iso);
+      const cls = ['minical-day'];
+      if(out || past) cls.push('out');
+      else if(already) cls.push('already');
+      else if(sel) cls.push('sel');
+      const clickable = !out && !past && !already;
+      cells += `<div class="${cls.join(' ')}"${clickable ? ` data-mini="${iso}"` : ''}>${d.getDate()}</div>`;
+    }
+    el.innerHTML = `
+      <div class="minical-head">
+        <button type="button" data-mininav="-1">‹</button>
+        <span class="lbl">${MOIS_LONG[mo]} ${y}</span>
+        <button type="button" data-mininav="1">›</button>
+      </div>
+      <div class="minical-grid">${['L','M','M','J','V','S','D'].map(d=>`<div class="minical-dow">${d}</div>`).join('')}${cells}</div>`;
+    document.getElementById('miniCalCount').textContent = miniSel.size ? (miniSel.size + ' jour(s) sélectionné(s).') : 'Cliquez sur les jours à fermer (journée entière).';
+  }
+  document.getElementById('miniCal').addEventListener('click', (e) => {
+    const nav = e.target.closest('button[data-mininav]');
+    if(nav){ miniMonth = new Date(miniMonth.getFullYear(), miniMonth.getMonth() + Number(nav.dataset.mininav), 1); renderMiniCal(); return; }
+    const cell = e.target.closest('[data-mini]');
+    if(cell){ const iso = cell.dataset.mini; miniSel.has(iso) ? miniSel.delete(iso) : miniSel.add(iso); renderMiniCal(); }
+  });
+
+  function openBlockedModal(prefill){
+    const msg = document.getElementById('blockedMsg'); msg.innerHTML = '';
+    document.getElementById('blockReason').value = '';
+    document.getElementById('blockDate').value = (prefill && prefill.date) || '';
+    document.getElementById('blockTime').value = '';
+    document.getElementById('blockRangeRow').hidden = true;
+    document.getElementById('blockFrom').value = ''; document.getElementById('blockTo').value = '';
+    miniSel = new Set(); miniMonth = new Date(); miniMonth.setDate(1);
+    setBlockMode('one');
     renderBlockedList();
     document.getElementById('blockedModalBackdrop').hidden = false;
   }
-  function closeBlockedModal(){
-    document.getElementById('blockedModalBackdrop').hidden = true;
-  }
-  document.getElementById('blockedBtn').addEventListener('click', openBlockedModal);
+  function closeBlockedModal(){ document.getElementById('blockedModalBackdrop').hidden = true; }
+  document.getElementById('blockedBtn').addEventListener('click', () => openBlockedModal());
   document.getElementById('blockedModalClose').addEventListener('click', closeBlockedModal);
   document.getElementById('blockedModalBackdrop').addEventListener('click', (e) => {
     if(e.target.id === 'blockedModalBackdrop') closeBlockedModal();
   });
 
-  document.getElementById('blockedForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const msg = document.getElementById('blockedMsg');
-    msg.textContent = '';
-    const payload = {
-      date: document.getElementById('blockDate').value,
-      time: document.getElementById('blockTime').value || null,
-      reason: document.getElementById('blockReason').value.trim(),
-    };
+  document.getElementById('blockSubmit').addEventListener('click', async () => {
+    const msg = document.getElementById('blockedMsg'); msg.innerHTML = '';
+    const reason = document.getElementById('blockReason').value.trim();
+    let payload = null, impacted = [], quoi = '';
+    if(blockMode === 'one'){
+      const date = document.getElementById('blockDate').value;
+      if(!date){ msg.textContent = 'Choisissez une date.'; return; }
+      if(document.getElementById('blockTime').value === 'range'){
+        const s = document.getElementById('blockStart').value, en = document.getElementById('blockEnd').value;
+        if(timeToMin(en) <= timeToMin(s)){ msg.textContent = "L'heure de fin doit être après le début."; return; }
+        payload = { date, startTime:s, endTime:en, reason };
+        impacted = apptsImpacted(date, timeToMin(s), timeToMin(en)); quoi = 'cette plage';
+      } else {
+        payload = { dates:[date], reason };
+        impacted = apptsImpacted(date); quoi = 'ce jour';
+      }
+    } else if(blockMode === 'period'){
+      const from = document.getElementById('blockFrom').value, to = document.getElementById('blockTo').value;
+      if(!from || !to){ msg.textContent = 'Choisissez les deux dates.'; return; }
+      if(to < from){ msg.textContent = 'La date de fin doit être après le début.'; return; }
+      const dates = datesBetween(from, to);
+      payload = { dates, reason };
+      dates.forEach(d => { impacted = impacted.concat(apptsImpacted(d)); }); quoi = 'cette période';
+    } else {
+      if(!miniSel.size){ msg.textContent = 'Sélectionnez au moins un jour.'; return; }
+      const dates = [...miniSel].sort();
+      payload = { dates, reason };
+      dates.forEach(d => { impacted = impacted.concat(apptsImpacted(d)); }); quoi = 'ces dates';
+    }
+    if(!confirmImpacted(impacted, quoi)) return;
     try{
-      const res = await fetch('/api/admin/blocked-slots', {
-        method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload)
-      });
+      const res = await postBlock(payload);
       const data = await res.json();
       if(!res.ok){ msg.textContent = data.error || 'Une erreur est survenue.'; return; }
-      document.getElementById('blockedForm').reset();
-      const blockedRes = await fetch('/api/admin/blocked-slots');
-      blockedSlots = (await blockedRes.json()).map(b => ({ ...b, slot_date: b.slot_date.slice(0, 10) }));
-      renderBlockedList();
-      renderCalendar();
-    }catch(err){
-      msg.textContent = 'Une erreur est survenue — merci de réessayer.';
-    }
+      miniSel = new Set();
+      document.getElementById('blockReason').value = '';
+      await reloadBlocked();
+      msg.innerHTML = warnHtml(impacted) + `<div class="block-hint">✓ ${data.created} fermeture(s) enregistrée(s).</div>`;
+      if(blockMode === 'multi') renderMiniCal();
+    }catch(err){ msg.textContent = 'Une erreur est survenue — merci de réessayer.'; }
   });
 
   document.getElementById('blockedList').addEventListener('click', async (e) => {
-    const btn = e.target.closest('button[data-unblock]');
+    const btn = e.target.closest('button[data-unblock-ids]');
     if(!btn) return;
-    if(!confirm('Débloquer ce jour/créneau ?')) return;
-    try{
-      await fetch(`/api/admin/blocked-slots/${btn.dataset.unblock}`, { method: 'DELETE' });
-      const blockedRes = await fetch('/api/admin/blocked-slots');
-      blockedSlots = (await blockedRes.json()).map(b => ({ ...b, slot_date: b.slot_date.slice(0, 10) }));
-      renderBlockedList();
-      renderCalendar();
-    }catch(err){
-      alert('Impossible de débloquer — merci de réessayer.');
-    }
+    const ids = btn.dataset.unblockIds.split(',');
+    if(!confirm('Rouvrir ' + (ids.length > 1 ? 'cette période/plage (' + ids.length + ' créneaux)' : 'ce jour/créneau') + ' ?')) return;
+    try{ await unblockIds(ids); await reloadBlocked(); }
+    catch(err){ alert('Impossible de rouvrir — merci de réessayer.'); }
   });
+
+  // --- Petit menu d'actions au clic sur le planning ---
+  function openSlotAction(title, actions){
+    document.getElementById('slotActionTitle').textContent = title;
+    document.getElementById('slotActionMsg').innerHTML = '';
+    const list = document.getElementById('slotActionList'); list.innerHTML = '';
+    actions.forEach(a => {
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.textContent = a.label; if(a.cls) btn.className = a.cls;
+      btn.addEventListener('click', () => { a.run(); });
+      list.appendChild(btn);
+    });
+    document.getElementById('slotActionBackdrop').hidden = false;
+  }
+  function closeSlotAction(){ document.getElementById('slotActionBackdrop').hidden = true; }
+  document.getElementById('slotActionClose').addEventListener('click', closeSlotAction);
+  document.getElementById('slotActionBackdrop').addEventListener('click', (e) => {
+    if(e.target.id === 'slotActionBackdrop') closeSlotAction();
+  });
+
+  async function closeFullDay(iso){
+    if(!confirmImpacted(apptsImpacted(iso), 'ce jour')) return;
+    await postBlock({ dates:[iso], reason:'' }); await reloadBlocked(); closeSlotAction();
+  }
+  async function reopenDay(iso){
+    const ids = blockedSlots.filter(b => b.slot_date === iso && !b.slot_time).map(b => b.id);
+    if(ids.length) await unblockIds(ids);
+    await reloadBlocked(); closeSlotAction();
+  }
+  async function closeOneSlot(iso, hhmm){
+    const end = minToHHMM(timeToMin(hhmm) + 60);
+    if(!confirmImpacted(apptsImpacted(iso, timeToMin(hhmm), timeToMin(hhmm) + 60), 'ce créneau')) return;
+    await postBlock({ date:iso, startTime:hhmm, endTime:end, reason:'' }); await reloadBlocked(); closeSlotAction();
+  }
+  async function reopenSlot(iso, hhmm){
+    const ids = blockedSlots.filter(b => b.slot_date === iso && b.slot_time && b.slot_time.slice(0,5) === hhmm).map(b => b.id);
+    if(ids.length) await unblockIds(ids);
+    await reloadBlocked(); closeSlotAction();
+  }
+
+  function dayActionMenu(iso){
+    const actions = [];
+    if(isDayBlocked(iso)) actions.push({ label:'✅ Rouvrir toute la journée', cls:'primary', run:() => reopenDay(iso) });
+    else actions.push({ label:'🚫 Fermer toute la journée', cls:'danger', run:() => closeFullDay(iso) });
+    actions.push({ label:'📅 Période, plusieurs dates…', run:() => { closeSlotAction(); openBlockedModal({ date: iso }); } });
+    openSlotAction(formatDate(iso), actions);
+  }
+  function slotActionMenu(iso, hhmm){
+    if(isDayBlocked(iso)){ dayActionMenu(iso); return; }
+    const actions = [];
+    if(blockedTimesOnDate(iso).includes(hhmm)){
+      actions.push({ label:'✅ Rouvrir ce créneau (' + hhmm + ')', cls:'primary', run:() => reopenSlot(iso, hhmm) });
+    } else {
+      actions.push({ label:'➕ Nouveau rendez-vous à ' + hhmm, cls:'primary', run:() => { closeSlotAction(); openModal(null, { date: iso, time: hhmm }); } });
+      actions.push({ label:'🚫 Fermer ce créneau (1 h)', cls:'danger', run:() => closeOneSlot(iso, hhmm) });
+      actions.push({ label:'🚫 Fermer une plage horaire…', run:() => {
+        closeSlotAction(); openBlockedModal({ date: iso }); setBlockMode('one');
+        document.getElementById('blockTime').value = 'range';
+        document.getElementById('blockRangeRow').hidden = false;
+        document.getElementById('blockStart').value = hhmm;
+      } });
+    }
+    openSlotAction(formatDate(iso) + ' · ' + hhmm, actions);
+  }
 
   // ---- Clients ----
   let clients = [];
