@@ -113,12 +113,12 @@
   </div>
 </div>
 
-<!-- Déjà un rendez-vous ce mois-ci -->
+<!-- La cliente a déjà un prochain rendez-vous d'abonnement posé -->
 <div id="deja" class="ar-msg is-hidden">
   <div class="ic ok"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></div>
-  <h1>Votre rendez-vous du mois est posé</h1>
+  <h1>Votre prochain rendez-vous est déjà posé</h1>
   <div class="ar-recap"><div class="big" id="dejaQuand"></div><div id="dejaQuoi"></div></div>
-  <p style="margin-top:16px">Votre abonnement donne droit à un rendez-vous par mois. Pour le modifier ou le déplacer, écrivez-moi sur WhatsApp.</p>
+  <p style="margin-top:16px">Pour le modifier, le déplacer ou en poser un autre, écrivez-moi sur WhatsApp.</p>
   <div class="actions">
     <a id="waDeja" class="btn btn-ardoise btn-lg" target="_blank" rel="noopener">M'écrire sur WhatsApp</a>
     <a class="btn btn-brume btn-lg" href="/">Retour à l'accueil</a>
@@ -146,7 +146,7 @@
   </section>
 
   <section class="ar-bloc">
-    <div class="step">01 — Votre soin sourcils du mois</div>
+    <div class="step">01 — Votre soin sourcils</div>
     <h2>Que choisissez-vous ?</h2>
     <div class="ar-opts" id="sourcils"></div>
   </section>
@@ -188,8 +188,8 @@
   var WA = EB.WHATSAPP;
   var sessionId = new URLSearchParams(location.search).get('session_id') || '';
 
-  $('waInvalide').href = WA + '?text=' + encodeURIComponent('Bonjour Malorie, je viens de m\'abonner à Regard libre et je souhaite poser mon rendez-vous du mois.');
-  $('waDeja').href = WA + '?text=' + encodeURIComponent('Bonjour Malorie, je suis abonnée et je souhaite modifier mon rendez-vous du mois.');
+  $('waInvalide').href = WA + '?text=' + encodeURIComponent('Bonjour Malorie, je viens de m\'abonner à Regard libre et je souhaite poser mon rendez-vous.');
+  $('waDeja').href = WA + '?text=' + encodeURIComponent('Bonjour Malorie, je suis abonnée et je souhaite modifier mon rendez-vous.');
 
   function show(id) {
     ['loading', 'invalide', 'deja', 'confirme', 'form'].forEach(function (k) { $(k).classList.add('is-hidden'); });
@@ -345,7 +345,7 @@
     }
 
     $('planTitre').textContent = 'Base ' + info.planLabel;
-    $('planDesc').textContent = 'Chaque mois : un remplissage ' + info.planLabel.toLowerCase() + ' + un soin sourcils au choix. Choisissez votre rendez-vous ci-dessous.';
+    $('planDesc').textContent = 'Votre abonnement : un remplissage ' + info.planLabel.toLowerCase() + ' + un soin sourcils au choix. Choisissez votre rendez-vous ci-dessous.';
     if (info.firstName) $('prenom').value = info.firstName;
     rendreSoins(); majResume(); show('form');
   }).catch(function () {
