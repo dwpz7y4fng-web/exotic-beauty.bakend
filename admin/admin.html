@@ -685,6 +685,10 @@ tr:last-child td{border-bottom:none;}
       // Acompte : encaissé par Stripe pour les RDV en ligne ; saisi à la main sinon (0 par défaut).
       const deposit = b.online ? b.services.reduce((s, x) => s + x.deposit_cents, 0) : (b.paid_cents || 0);
       const labels = b.services.map(s => s.label).join(', ');
+      const ABO_LABEL = { cil_a_cil: 'Cil à cil', mixte: 'Mixte', volume_russe: 'Volume russe' };
+      const aboTag = b.subscription_plan
+        ? `<br><span style="display:inline-block;margin-top:3px;color:var(--ardoise,#1E2B31);background:#EFECE6;border-radius:9999px;padding:2px 9px;font-size:11px;">★ Abonnement · ${ABO_LABEL[b.subscription_plan] || b.subscription_plan}</span>`
+        : '';
       const statusClass = ['paid','confirmed','pending','cancelled','absente'].includes(b.status) ? b.status : 'pending';
       const cancelBtn = (b.status !== 'cancelled' && b.status !== 'absente')
         ? `<button type="button" class="btn-danger-text" data-cancel="${b.id}">Annuler</button>`
@@ -698,7 +702,7 @@ tr:last-child td{border-bottom:none;}
         <td>${b.slot_time.slice(0,5)} – ${finRdv(b)}</td>
         <td>${escapeHtml(b.client_name)}</td>
         <td>${escapeHtml(b.client_phone)}</td>
-        <td class="services-cell">${escapeHtml(labels)}${b.massage_zone ? `<br><span style="color:var(--brun); font-size:12px;">${zoneText(b)}</span>` : ''}</td>
+        <td class="services-cell">${escapeHtml(labels)}${aboTag}${b.massage_zone ? `<br><span style="color:var(--brun); font-size:12px;">${zoneText(b)}</span>` : ''}</td>
         <td class="price">${euros(total)}</td>
         <td class="price">${euros(deposit)}</td>
         <td><span class="badge ${statusClass}">${STATUS_LABEL[b.status] || b.status}</span></td>

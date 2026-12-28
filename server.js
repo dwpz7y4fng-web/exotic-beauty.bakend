@@ -261,10 +261,12 @@ app.get('/admin', requireAdmin, (req, res) => {
 
 app.get('/api/admin/bookings', requireAdmin, async (req, res) => {
   if (!paidCentsReady) await checkPaidCentsSchema();  // détecte la migration 005 sans redémarrage
+  if (!aboColumnsReady) await checkAboSchema();         // détecte la migration 008 sans redémarrage
   const zoneSelect = massageZoneReady ? 'b.massage_zone,' : 'null as massage_zone,';
+  const aboSelect = aboColumnsReady ? 'b.subscription_plan,' : 'null as subscription_plan,';
   const { rows } = await pool.query(`
     select b.id, b.slot_date, b.slot_time, b.client_name, b.client_phone, b.status,
-      (b.stripe_session_id is not null) as online, ${paidCentsReady ? 'coalesce(b.paid_cents, 0)' : '0'}::int as paid_cents, b.created_at, ${zoneSelect}
+      (b.stripe_session_id is not null) as online, ${paidCentsReady ? 'coalesce(b.paid_cents, 0)' : '0'}::int as paid_cents, b.created_at, ${zoneSelect} ${aboSelect}
       coalesce((
         select json_agg(json_build_object('id', s.id, 'label', s.label, 'price_cents', s.price_cents, 'deposit_cents', s.deposit_cents, 'duration_minutes', s.duration_minutes) order by s.label)
         from services s where s.id = any(b.service_ids)
@@ -866,6 +868,146 @@ app.post('/api/book', async (req, res) => {
   }
 
   res.json({ checkoutUrl: session.url });
+});
+
+// ─── Réservation « abonnée » (Regard libre), sans paiement ─────────────────────
+// Après le paiement de l'abonnement, Stripe renvoie la cliente sur
+// abonnement-reserver.html?session_id=cs_... Le serveur redemande à Stripe que
+// l'abonnement est bien payé (impossible à contrefaire), lit le montant récurrent
+// pour en déduire la formule, puis laisse poser UN rendez-vous par mois, à 0 €.
+const ABO_PLANS = {
+  cil_a_cil:    { amount: 5500, remplissage: 'remplissage_cil_a_cil',    label: 'Cil à cil' },
+  mixte:        { amount: 6500, remplissage: 'remplissage_mixte',        label: 'Mixte' },
+  volume_russe: { amount: 8000, remplissage: 'remplissage_volume_russe', label: 'Volume russe' },
+};
+// Soins sourcils proposés chaque mois (cf. conditions : brow lift, teinture hybride, épilation au fil).
+const ABO_SOURCILS = ['brow_lift', 'teinture_hybride', 'epilation_entretien'];
+const BAD_SUB_STATUS = ['canceled', 'incomplete_expired', 'unpaid'];
+
+// La migration 008 ajoute les colonnes utilisées ici : on les détecte pour éviter
+// toute erreur si elle n'a pas encore été exécutée sur Railway.
+let aboColumnsReady = false;
+async function checkAboSchema() {
+  try {
+    const { rows } = await pool.query(`select 1 from information_schema.columns where table_name = 'bookings' and column_name = 'stripe_subscription_id'`);
+    aboColumnsReady = rows.length > 0;
+  } catch { aboColumnsReady = false; }
+}
+checkAboSchema().catch(err => console.error('[abo] vérification du schéma (008)', err.message));
+
+// Vérifie auprès de Stripe que la session correspond à un abonnement bien payé.
+async function verifyAboSession(sessionId) {
+  if (!sessionId || !/^cs_[A-Za-z0-9_]+$/.test(sessionId)) return { ok: false, reason: 'lien invalide' };
+  let session;
+  try {
+    session = await stripe.checkout.sessions.retrieve(sessionId, { expand: ['line_items.data.price', 'subscription'] });
+  } catch {
+    return { ok: false, reason: 'abonnement introuvable' };
+  }
+  if (session.mode !== 'subscription' || session.status !== 'complete') return { ok: false, reason: 'abonnement non confirmé' };
+  const sub = session.subscription;
+  const subId = typeof sub === 'string' ? sub : (sub && sub.id);
+  if (!subId) return { ok: false, reason: 'abonnement non confirmé' };
+  if (sub && typeof sub === 'object' && BAD_SUB_STATUS.includes(sub.status)) return { ok: false, reason: 'abonnement inactif' };
+  const li = session.line_items && session.line_items.data && session.line_items.data[0];
+  const amount = li && li.price && li.price.unit_amount;
+  const plan = Object.keys(ABO_PLANS).find(k => ABO_PLANS[k].amount === amount);
+  if (!plan) return { ok: false, reason: 'formule non reconnue' };
+  const name = session.customer_details && session.customer_details.name;
+  return { ok: true, subId, plan, customerName: name || '' };
+}
+
+// Y a-t-il déjà un rendez-vous d'abonnement (non annulé) pour cet abonnement, dans le mois donné ?
+async function aboBookingThisMonth(db, subId, month /* 'YYYY-MM' */) {
+  const { rows } = await db.query(
+    `select to_char(slot_date, 'YYYY-MM-DD') as date, to_char(slot_time, 'HH24:MI') as time
+       from bookings
+      where stripe_subscription_id = $1 and status != 'cancelled' and to_char(slot_date, 'YYYY-MM') = $2
+      order by slot_date, slot_time limit 1`,
+    [subId, month]
+  );
+  return rows[0] || null;
+}
+
+// Infos pour la page de réservation abonnée : formule, soins proposés, rdv déjà pris ce mois-ci.
+app.get('/api/abonnement/session', async (req, res) => {
+  const v = await verifyAboSession(String(req.query.session_id || ''));
+  if (!v.ok) return res.status(400).json({ error: v.reason });
+  const plan = ABO_PLANS[v.plan];
+  const month = nowInMartinique().date.slice(0, 7);
+  const existing = aboColumnsReady ? await aboBookingThisMonth(pool, v.subId, month) : null;
+  res.json({
+    plan: v.plan,
+    planLabel: plan.label,
+    remplissage: plan.remplissage,
+    sourcils: ABO_SOURCILS,
+    firstName: (v.customerName || '').trim().split(/\s+/)[0] || '',
+    existing,
+  });
+});
+
+// Pose le rendez-vous d'abonnement, à 0 €, statut « confirmé ».
+app.post('/api/abonnement/book', async (req, res) => {
+  if (!aboColumnsReady) await checkAboSchema();
+  if (!aboColumnsReady) return res.status(503).json({ error: 'La réservation d\'abonnement n\'est pas encore activée. Écrivez-moi sur WhatsApp pour poser votre créneau.' });
+
+  const v = await verifyAboSession(String(req.body.sessionId || ''));
+  if (!v.ok) return res.status(400).json({ error: 'Votre abonnement n\'a pas pu être vérifié. Rouvrez le lien reçu après le paiement, ou écrivez-moi sur WhatsApp.' });
+
+  const { sourcils, date, time, name, phone } = req.body;
+  if (!date || !time || !name || !phone || !sourcils) return res.status(400).json({ error: 'champs manquants' });
+  if (!ISO_DATE.test(date) || !HH_MM.test(time)) return res.status(400).json({ error: 'date ou heure invalide' });
+  if (!ABO_SOURCILS.includes(sourcils)) return res.status(400).json({ error: 'soin sourcils invalide' });
+  const phoneE164 = notif.toE164(phone);
+  if (!phoneE164) return res.status(400).json({ error: 'numéro de téléphone invalide (ex. 0696 12 34 56)' });
+
+  if (slotLeadMinutes(date, time) < MIN_LEAD_MINUTES) {
+    return res.status(409).json({ error: 'Ce créneau n\'est plus réservable en ligne (moins de 6 h avant). Écrivez-moi sur WhatsApp.' });
+  }
+
+  const plan = ABO_PLANS[v.plan];
+  const serviceIds = [plan.remplissage, sourcils];
+  const svcRes = await pool.query('select id, duration_minutes from services where id = any($1)', [serviceIds]);
+  if (svcRes.rows.length !== serviceIds.length) return res.status(404).json({ error: 'prestation inconnue' });
+  const totalMinutes = svcRes.rows.reduce((sum, s) => sum + s.duration_minutes, 0);
+
+  let booking;
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    await client.query('select pg_advisory_xact_lock(hashtext($1))', ['booking-day:' + date]);
+    // Un seul rendez-vous d'abonnement par mois (re-vérifié sous verrou).
+    if (await aboBookingThisMonth(client, v.subId, date.slice(0, 7))) {
+      await client.query('rollback');
+      return res.status(409).json({ error: 'Vous avez déjà un rendez-vous d\'abonnement ce mois-ci. Pour le modifier, écrivez-moi sur WhatsApp.' });
+    }
+    const available = await computeAvailableTimes(client, date, totalMinutes);
+    if (!available.includes(time)) {
+      await client.query('rollback');
+      return res.status(409).json({ error: 'ce créneau vient d\'être réservé' });
+    }
+    const insertRes = automationReady
+      ? await client.query(
+        `insert into bookings (service_ids, slot_date, slot_time, client_name, client_phone, client_phone_e164, status, subscription_plan, stripe_subscription_id)
+         values ($1, $2, $3, $4, $5, $6, 'confirmed', $7, $8) returning id`,
+        [serviceIds, date, time, name, phone, phoneE164, v.plan, v.subId])
+      : await client.query(
+        `insert into bookings (service_ids, slot_date, slot_time, client_name, client_phone, status, subscription_plan, stripe_subscription_id)
+         values ($1, $2, $3, $4, $5, 'confirmed', $6, $7) returning id`,
+        [serviceIds, date, time, name, phone, v.plan, v.subId]);
+    await client.query('commit');
+    booking = insertRes.rows[0];
+  } catch (err) {
+    await client.query('rollback').catch(() => {});
+    if (err.code === '23505') return res.status(409).json({ error: 'ce créneau vient d\'être réservé' });
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  // Confirmation WhatsApp à la cliente + notification à Malorie (sans bloquer la réponse).
+  sendBookingConfirmation(booking.id, { notifyOwner: true }).catch(e => console.error('[abo] confirmation', booking.id, e.message));
+  res.json({ ok: true, bookingId: booking.id });
 });
 
 // Relance hebdomadaire des clientes inactives (aucun rendez-vous depuis INACTIVE_MONTHS,
