@@ -146,7 +146,7 @@
   </section>
 
   <section class="ar-bloc">
-    <div class="step">01 — Votre soin sourcils du mois</div>
+    <div class="step">01 — Votre soin sourcils</div>
     <h2>Que choisissez-vous ?</h2>
     <div class="ar-opts" id="sourcils"></div>
   </section>
@@ -188,8 +188,8 @@
   var WA = EB.WHATSAPP;
   var sessionId = new URLSearchParams(location.search).get('session_id') || '';
 
-  $('waInvalide').href = WA + '?text=' + encodeURIComponent('Bonjour Malorie, je viens de m\'abonner à Regard libre et je souhaite poser mon rendez-vous du mois.');
-  $('waDeja').href = WA + '?text=' + encodeURIComponent('Bonjour Malorie, je suis abonnée et je souhaite modifier mon rendez-vous du mois.');
+  $('waInvalide').href = WA + '?text=' + encodeURIComponent('Bonjour Malorie, je viens de m\'abonner à Regard libre et je souhaite poser mon rendez-vous.');
+  $('waDeja').href = WA + '?text=' + encodeURIComponent('Bonjour Malorie, je suis abonnée et je souhaite modifier mon rendez-vous.');
 
   function show(id) {
     ['loading', 'invalide', 'deja', 'confirme', 'form'].forEach(function (k) { $(k).classList.add('is-hidden'); });
