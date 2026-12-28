@@ -684,11 +684,7 @@ tr:last-child td{border-bottom:none;}
       const total = b.services.reduce((s, x) => s + x.price_cents, 0);
       // Acompte : encaissé par Stripe pour les RDV en ligne ; saisi à la main sinon (0 par défaut).
       const deposit = b.online ? b.services.reduce((s, x) => s + x.deposit_cents, 0) : (b.paid_cents || 0);
-      const labels = b.services.map(s => s.label).join(', ');
-      const ABO_LABEL = { cil_a_cil: 'Cil à cil', mixte: 'Mixte', volume_russe: 'Volume russe' };
-      const aboTag = b.subscription_plan
-        ? `<br><span style="display:inline-block;margin-top:3px;color:var(--ardoise,#1E2B31);background:#EFECE6;border-radius:9999px;padding:2px 9px;font-size:11px;">★ Abonnement · ${ABO_LABEL[b.subscription_plan] || b.subscription_plan}</span>`
-        : '';
+      const labels = prestationLabel(b);
       const statusClass = ['paid','confirmed','pending','cancelled','absente'].includes(b.status) ? b.status : 'pending';
       const cancelBtn = (b.status !== 'cancelled' && b.status !== 'absente')
         ? `<button type="button" class="btn-danger-text" data-cancel="${b.id}">Annuler</button>`
@@ -702,7 +698,7 @@ tr:last-child td{border-bottom:none;}
         <td>${b.slot_time.slice(0,5)} – ${finRdv(b)}</td>
         <td>${escapeHtml(b.client_name)}</td>
         <td>${escapeHtml(b.client_phone)}</td>
-        <td class="services-cell">${escapeHtml(labels)}${aboTag}${b.massage_zone ? `<br><span style="color:var(--brun); font-size:12px;">${zoneText(b)}</span>` : ''}</td>
+        <td class="services-cell">${escapeHtml(labels)}${b.massage_zone ? `<br><span style="color:var(--brun); font-size:12px;">${zoneText(b)}</span>` : ''}</td>
         <td class="price">${euros(total)}</td>
         <td class="price">${euros(deposit)}</td>
         <td><span class="badge ${statusClass}">${STATUS_LABEL[b.status] || b.status}</span></td>
@@ -1314,8 +1310,17 @@ tr:last-child td{border-bottom:none;}
     return blockedSlots.filter(b => b.slot_date === iso && b.slot_time !== null).map(b => b.slot_time.slice(0,5));
   }
 
+  const ABO_LABEL = { cil_a_cil: 'Cil à cil', mixte: 'Mixte', volume_russe: 'Volume russe' };
+  // Pour une cliente abonnée, l'intitulé affiché devient « Abonnement — <formule> »
+  // (au lieu du nom de la prestation sous-jacente, ex. « Offre regard… »).
+  function prestationLabel(b){
+    return b.subscription_plan
+      ? 'Abonnement — ' + (ABO_LABEL[b.subscription_plan] || b.subscription_plan)
+      : b.services.map(s => s.label).join(', ');
+  }
+
   function apptChip(b){
-    const labels = b.services.map(s => s.label).join(', ');
+    const labels = prestationLabel(b);
     return `<div class="cal-appt status-${b.status}" data-edit-cal="${b.id}">
       <span class="t">${b.slot_time.slice(0,5)}–${finRdv(b)}</span> ${escapeHtml(b.client_name)}<br>${escapeHtml(labels)}${b.massage_zone ? ` <span title="parenthèse ${ZONE_LABEL[b.massage_zone]||''}">💆</span>` : ''}
     </div>`;
@@ -1411,7 +1416,7 @@ tr:last-child td{border-bottom:none;}
       const height = Math.max((end - start) * PX_PER_MIN, 40);
       const width = 100 / colCount;
       const left = col * width;
-      const labels = b.services.map(s => s.label).join(', ');
+      const labels = prestationLabel(b);
       return `<div class="cal-timeline-appt status-${b.status}" data-edit-cal="${b.id}"
         style="top:${top}px; height:${height}px; left:calc(${left}% + 2px); width:calc(${width}% - 4px);">
         <span class="t">${minToHHMM(start)} – ${minToHHMM(end)}</span>
@@ -1492,7 +1497,7 @@ tr:last-child td{border-bottom:none;}
         const height = Math.max((e - s) * PX_PER_MIN, 30);
         const width = 100 / colCount;
         const left = col * width;
-        const labels = b.services.map(sv => sv.label).join(', ');
+        const labels = prestationLabel(b);
         return `<div class="cal-timeline-appt compact status-${b.status}" data-edit-cal="${b.id}"
           style="top:${top}px; height:${height}px; left:calc(${left}% + 1px); width:calc(${width}% - 2px);">
           <span class="c">${minToHHMM(s)}–${minToHHMM(e)} ${escapeHtml(b.client_name)}</span> <span class="s">${escapeHtml(labels)}</span>
