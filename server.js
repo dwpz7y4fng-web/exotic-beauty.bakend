@@ -874,7 +874,8 @@ app.post('/api/book', async (req, res) => {
 // Après le paiement de l'abonnement, Stripe renvoie la cliente sur
 // abonnement-reserver.html?session_id=cs_... Le serveur redemande à Stripe que
 // l'abonnement est bien payé (impossible à contrefaire), lit le montant récurrent
-// pour en déduire la formule, puis laisse poser UN rendez-vous par mois, à 0 €.
+// pour en déduire la formule, puis laisse poser un rendez-vous à 0 €
+// (au moins ~3 semaines entre deux rendez-vous d'abonnement : rythme des cils).
 const ABO_PLANS = {
   cil_a_cil:    { amount: 5500, remplissage: 'remplissage_cil_a_cil',    label: 'Cil à cil' },
   mixte:        { amount: 6500, remplissage: 'remplissage_mixte',        label: 'Mixte' },
@@ -917,25 +918,41 @@ async function verifyAboSession(sessionId) {
   return { ok: true, subId, plan, customerName: name || '' };
 }
 
-// Y a-t-il déjà un rendez-vous d'abonnement (non annulé) pour cet abonnement, dans le mois donné ?
-async function aboBookingThisMonth(db, subId, month /* 'YYYY-MM' */) {
+// Intervalle minimum entre deux rendez-vous d'abonnement (~3 semaines, rythme des cils).
+const ABO_MIN_DAYS = 18;
+
+// Prochain rendez-vous d'abonnement (non annulé) à venir pour cet abonnement.
+async function aboNextBooking(db, subId, fromDate /* 'YYYY-MM-DD' */) {
   const { rows } = await db.query(
     `select to_char(slot_date, 'YYYY-MM-DD') as date, to_char(slot_time, 'HH24:MI') as time
        from bookings
-      where stripe_subscription_id = $1 and status != 'cancelled' and to_char(slot_date, 'YYYY-MM') = $2
+      where stripe_subscription_id = $1 and status != 'cancelled' and slot_date >= $2::date
       order by slot_date, slot_time limit 1`,
-    [subId, month]
+    [subId, fromDate]
   );
   return rows[0] || null;
 }
 
-// Infos pour la page de réservation abonnée : formule, soins proposés, rdv déjà pris ce mois-ci.
+// Rendez-vous d'abonnement (non annulé) à moins de ABO_MIN_DAYS jours de la date demandée (avant ou après).
+async function aboBookingNearby(db, subId, date /* 'YYYY-MM-DD' */) {
+  const { rows } = await db.query(
+    `select to_char(slot_date, 'YYYY-MM-DD') as date, to_char(slot_time, 'HH24:MI') as time
+       from bookings
+      where stripe_subscription_id = $1 and status != 'cancelled'
+        and abs(slot_date - $2::date) < $3
+      order by abs(slot_date - $2::date), slot_time limit 1`,
+    [subId, date, ABO_MIN_DAYS]
+  );
+  return rows[0] || null;
+}
+
+// Infos pour la page de réservation abonnée : formule, soins proposés, prochain rdv déjà posé.
 app.get('/api/abonnement/session', async (req, res) => {
   const v = await verifyAboSession(String(req.query.session_id || ''));
   if (!v.ok) return res.status(400).json({ error: v.reason });
   const plan = ABO_PLANS[v.plan];
-  const month = nowInMartinique().date.slice(0, 7);
-  const existing = aboColumnsReady ? await aboBookingThisMonth(pool, v.subId, month) : null;
+  const today = nowInMartinique().date;
+  const existing = aboColumnsReady ? await aboNextBooking(pool, v.subId, today) : null;
   res.json({
     plan: v.plan,
     planLabel: plan.label,
@@ -976,10 +993,11 @@ app.post('/api/abonnement/book', async (req, res) => {
   try {
     await client.query('begin');
     await client.query('select pg_advisory_xact_lock(hashtext($1))', ['booking-day:' + date]);
-    // Un seul rendez-vous d'abonnement par mois (re-vérifié sous verrou).
-    if (await aboBookingThisMonth(client, v.subId, date.slice(0, 7))) {
+    // Au moins ~3 semaines entre deux rendez-vous d'abonnement (re-vérifié sous verrou).
+    const near = await aboBookingNearby(client, v.subId, date);
+    if (near) {
       await client.query('rollback');
-      return res.status(409).json({ error: 'Vous avez déjà un rendez-vous d\'abonnement ce mois-ci. Pour le modifier, écrivez-moi sur WhatsApp.' });
+      return res.status(409).json({ error: 'Il faut laisser environ 3 semaines entre deux rendez-vous d\'abonnement, et vous en avez déjà un le ' + near.date.split('-').reverse().join('/') + '. Pour un autre créneau, écrivez-moi sur WhatsApp.' });
     }
     const available = await computeAvailableTimes(client, date, totalMinutes);
     if (!available.includes(time)) {
